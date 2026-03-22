@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Spike Move Viewer</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #242838;
+  --border: #2e3347;
+  --text: #e4e6f0;
+  --text-dim: #8b8fa3;
+  --accent: #6366f1;
+  --accent-glow: rgba(99,102,241,0.25);
+  --spike: #ff4757;
+  --given-bg: #2a2d3a;
+  --cell-highlight: rgba(99,102,241,0.45);
+  --mistake-color: #ff6b81;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+h1 { font-size: 1.4rem; font-weight: 700; }
+h3 { font-size: 0.95rem; font-weight: 600; }
+
+.page { max-width: 1300px; margin: 0 auto; padding: 1.5rem; }
+.header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+.header-sub { color: var(--text-dim); font-size: 0.85rem; margin-top: 0.3rem; }
+
+/* Tabs */
+.tabs { display: flex; gap: 0.5rem; margin-bottom: 1.2rem; }
+.tab {
+  padding: 0.55rem 1.4rem; border-radius: 8px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--text-dim); font-weight: 500; font-size: 0.85rem; transition: all 0.2s;
+}
+.tab:hover { background: var(--surface2); color: var(--text); }
+.tab.active { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 0 12px var(--accent-glow); }
+
+/* Stats bar */
+.stats-bar {
+  display: flex; gap: 2rem; padding: 0.8rem 1.2rem; border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--border); margin-bottom: 1.2rem;
+  font-size: 0.82rem; color: var(--text-dim); flex-wrap: wrap;
+}
+.stat-val { color: var(--text); font-weight: 600; }
+
+/* Controls */
+.controls-row { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
+.controls-row label { font-size: 0.82rem; color: var(--text-dim); display: flex; align-items: center; gap: 4px; }
+.controls-row input[type="checkbox"] { accent-color: var(--accent); }
+.controls-row input[type="range"] { accent-color: var(--accent); width: 120px; }
+.threshold-val { font-size: 0.82rem; color: var(--text); font-weight: 600; }
+.spike-notice { font-size: 0.75rem; color: var(--spike); font-weight: 500; }
+.view-modes { display: flex; gap: 0.3rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 3px; }
+.view-mode {
+  padding: 0.35rem 0.8rem; border-radius: 6px; cursor: pointer;
+  font-size: 0.78rem; color: var(--text-dim); transition: all 0.15s; border: none; background: none;
+}
+.view-mode:hover { color: var(--text); }
+.view-mode.active { background: var(--accent); color: #fff; }
+
+/* Chart */
+.chart-section { margin-bottom: 1.5rem; }
+.chart-container {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 1rem 1rem 1rem 3.5rem; overflow-x: auto; position: relative;
+}
+.chart-area { position: relative; }
+.chart-scroll {
+  display: flex; align-items: flex-end; gap: 2px; min-width: 900px;
+  height: 220px; padding-bottom: 24px; position: relative;
+}
+.y-axis {
+  position: absolute; left: -3.5rem; top: 0; width: 3.5rem; height: 220px;
+  pointer-events: none;
+}
+.y-tick {
+  font-size: 0.65rem; color: var(--text-dim); text-align: right;
+  padding-right: 6px; position: absolute; right: 0; transform: translateY(-50%);
+}
+.y-tick::after { content: ''; position: absolute; right: -2px; top: 50%; width: 4px; height: 1px; background: var(--text-dim); }
+.chart-gridlines { position: absolute; left: 0; top: 0; right: 0; bottom: 24px; pointer-events: none; }
+.gridline { position: absolute; left: 0; right: 0; height: 1px; background: var(--border); opacity: 0.5; }
+
+.bar-wrapper {
+  display: flex; flex-direction: column; align-items: center;
+  flex: 1; min-width: 14px; cursor: pointer; position: relative;
+}
+.bar { width: 100%; min-width: 10px; border-radius: 3px 3px 0 0; transition: all 0.15s; position: relative; }
+.bar-wrapper:hover .bar { filter: brightness(1.3); }
+.bar-wrapper.selected .bar { box-shadow: 0 0 0 2px var(--accent), 0 0 10px var(--accent-glow); }
+.bar-wrapper.spike .bar { box-shadow: 0 0 0 2px var(--spike); }
+.bar-wrapper.spike.selected .bar { box-shadow: 0 0 0 2px var(--spike), 0 0 12px rgba(255,71,87,0.4); }
+.bar-label { font-size: 0.6rem; color: var(--text-dim); margin-top: 4px; }
+.bar-time { font-size: 0.55rem; color: var(--text-dim); position: absolute; top: -14px; width: 100%; text-align: center; display: none; white-space: nowrap; }
+.bar-wrapper:hover .bar-time, .bar-wrapper.selected .bar-time { display: block; }
+.mistake-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--mistake-color);
+  position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+  box-shadow: 0 0 4px var(--mistake-color);
+}
+.mistake-badge {
+  position: absolute; top: -20px; left: 50%; transform: translateX(-50%);
+  font-size: 0.5rem; color: var(--mistake-color); font-weight: 700; white-space: nowrap;
+}
+
+.legend { display: flex; gap: 1rem; margin-top: 0.7rem; font-size: 0.72rem; flex-wrap: wrap; }
+.legend-item { display: flex; align-items: center; gap: 4px; color: var(--text-dim); }
+.legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+/* Panels */
+.panels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+@media (max-width: 900px) { .panels { grid-template-columns: 1fr; } }
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem;
+}
+.panel-title { margin-bottom: 0.8rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+
+/* Sudoku grid */
+.sudoku-grid {
+  display: grid; grid-template-columns: repeat(9, 1fr);
+  gap: 1px; border: 2px solid var(--text-dim); border-radius: 4px;
+  overflow: hidden; max-width: 360px; margin: 0 auto; aspect-ratio: 1;
+}
+.sudoku-cell {
+  aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--surface2); font-size: 0.9rem; font-weight: 600;
+  position: relative; transition: background 0.15s; cursor: default;
+}
+.sudoku-cell.given { background: var(--given-bg); color: var(--text-dim); }
+.sudoku-cell.highlight { background: var(--cell-highlight); }
+.sudoku-cell.clickable { cursor: pointer; }
+.sudoku-cell.clickable:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sudoku-cell.br-thick { border-right: 2px solid var(--text-dim); }
+.sudoku-cell.bb-thick { border-bottom: 2px solid var(--text-dim); }
+.heat-count { font-size: 0.75rem; color: var(--text); font-weight: 700; line-height: 1; }
+.heat-time { font-size: 0.5rem; color: var(--text); opacity: 0.8; line-height: 1; margin-top: 1px; }
+.mistake-marker { position: absolute; top: 1px; right: 2px; font-size: 0.5rem; color: var(--mistake-color); font-weight: 700; }
+
+/* Session inspector */
+.session-select { margin-bottom: 0.8rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.session-select select {
+  background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+  padding: 0.4rem 0.6rem; border-radius: 6px; font-size: 0.82rem; flex: 1; max-width: 300px;
+}
+.nav-btn {
+  padding: 0.35rem 0.8rem; border-radius: 6px; cursor: pointer;
+  background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+  font-size: 0.82rem; transition: all 0.15s;
+}
+.nav-btn:hover { background: var(--accent); border-color: var(--accent); }
+.nav-btn:disabled { opacity: 0.3; cursor: default; }
+
+.move-info { margin-top: 0.8rem; padding: 0.8rem; background: var(--surface2); border-radius: 8px; font-size: 0.82rem; }
+.move-info-row { display: flex; justify-content: space-between; padding: 0.2rem 0; }
+.move-info-label { color: var(--text-dim); }
+.move-info-val { font-weight: 600; }
+.tier-badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
+
+.event-pills { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.5rem; }
+.event-pill { padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem; font-weight: 600; background: var(--surface); border: 1px solid var(--border); }
+.event-pill.mistakes { border-color: var(--mistake-color); color: var(--mistake-color); }
+.event-pill.pencils { border-color: #6366f1; color: #818cf8; }
+.event-pill.blurs { border-color: #f59e0b; color: #fbbf24; }
+.event-pill.deletes { border-color: #ef4444; color: #f87171; }
+.event-pill.undos { border-color: #8b5cf6; color: #a78bfa; }
+
+/* Cell-click filter notice */
+.filter-notice {
+  font-size: 0.75rem; padding: 0.4rem 0.7rem; border-radius: 6px;
+  background: var(--accent); color: #fff; display: inline-flex; align-items: center; gap: 0.4rem;
+  cursor: pointer; margin-bottom: 0.5rem;
+}
+.filter-notice:hover { background: #4f46e5; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="header">
+    <div>
+      <h1>🔍 Spike Move Viewer</h1>
+      <div class="header-sub">Move #N = the Nth cell each player filled (different cells for different players)</div>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+  <div class="stats-bar" id="statsBar"></div>
+
+  <div class="controls-row">
+    <label style="margin-right:0.5rem">Graph Data: 
+      <select id="graphSessionSelect" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:0.3rem;border-radius:4px;max-width:220px;font-size:0.8rem">
+        <option value="">All Sessions (Quartile Average)</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="spikeOnly"/> Show spikes</label>
+    <label>Threshold: <input type="range" id="thresholdSlider" min="1.5" max="8" step="0.5" value="3"/>
+      <span class="threshold-val" id="thresholdVal">3×</span>
+    </label>
+    <label><input type="checkbox" id="showMistakes" checked/> Show mistakes</label>
+    <div class="view-modes">
+      <button class="view-mode active" data-mode="strategy">By Strategy</button>
+      <button class="view-mode" data-mode="tier">By Tier</button>
+    </div>
+    <span class="spike-notice" id="spikeCount"></span>
+  </div>
+
+  <div class="chart-section">
+    <div class="chart-container">
+      <div class="chart-area">
+        <div class="y-axis" id="yAxis"></div>
+        <div class="chart-gridlines" id="gridlines"></div>
+        <div class="chart-scroll" id="chartScroll"></div>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="panels">
+    <div class="panel">
+      <div class="panel-title">
+        <h3 id="mapTitle">📍 Move Location Map</h3>
+        <div class="view-modes" style="font-size:0.7rem;">
+          <button class="view-mode active" data-map="fills" onclick="setMapMode('fills')">Fills</button>
+          <button class="view-mode" data-map="mistakes" onclick="setMapMode('mistakes')">Mistakes</button>
+        </div>
+      </div>
+      <div id="mapMoveLabel" style="font-size:0.8rem; color:var(--text-dim); margin-bottom:0.5rem;">Click a bar above</div>
+      <div id="mapHint" style="font-size:0.7rem; color:var(--text-dim); margin-bottom:0.5rem; display:none;">Click a cell to filter sessions →</div>
+      <div class="sudoku-grid" id="moveMap"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <h3>🧩 Session Inspector</h3>
+        <span id="inspectorMoveLabel" style="font-size:0.8rem; color:var(--text-dim);"></span>
+      </div>
+      <div id="cellFilter" style="display:none;"></div>
+      <div class="session-select">
+        <select id="sessionSelect"><option>Select a session</option></select>
+        <button class="nav-btn" id="prevBtn" disabled>◀ Prev</button>
+        <button class="nav-btn" id="nextBtn" disabled>Next ▶</button>
+        <button id="viewGraphBtn" onclick="viewSessionGraph()" style="background:var(--accent);border:none;color:#fff;padding:0.35rem 0.6rem;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:600;display:none;margin-left:auto">📊 View Graph</button>
+      </div>
+      <div class="sudoku-grid" id="boardInspector"></div>
+      <div class="move-info" id="moveInfo" style="display:none;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Colors ───────────────────────────────────────────────────────────
+const STRATEGY_COLORS = {
+  'Naked Single': '#06b6d4', 'Hidden Single': '#22c55e',
+  'Naked Single; Hidden Single': '#10b981', 'Hidden Single; Naked Single': '#10b981',
+};
+const STRATEGY_FALLBACK = ['#8b5cf6','#ec4899','#f97316','#14b8a6','#a855f7','#eab308','#64748b'];
+let strategyColorMap = {};
+const TIER_COLORS = { '1': '#22c55e', '2': '#eab308', '3': '#f97316', 'unknown': '#ef4444', 'wrong': '#a855f7' };
+const TIER_LABELS = { '1': 'Tier 1 (Singles)', '2': 'Tier 2 (Subsets)', '3': 'Tier 3 (Intersections)', 'unknown': 'Unknown', 'wrong': 'Wrong' };
+
+// Time-based color scale (blue=fast → red=slow)
+function timeColor(avgTime, maxAvgTime) {
+  const t = Math.min(avgTime / (maxAvgTime || 1), 1);
+  // blue(0) → yellow(0.5) → red(1)
+  if (t < 0.5) {
+    const p = t * 2;
+    return `rgb(${Math.round(50 + p*200)}, ${Math.round(180 + p*40)}, ${Math.round(220 - p*140)})`;
+  } else {
+    const p = (t - 0.5) * 2;
+    return `rgb(${Math.round(250)}, ${Math.round(220 - p*160)}, ${Math.round(80 - p*60)})`;
+  }
+}
+
+let puzzle = null;
+let quartileData = {};
+let currentQ = 'q1';
+let selectedMoveIdx = null;
+let thresholdMultiplier = 3;
+let spikeOnly = false;
+let showMistakes = true;
+let colorMode = 'strategy';
+let mapMode = 'fills';
+let filteredSessionIndices = null; // null = show all, array = filtered
+
+// ── Helpers ──────────────────────────────────────────────────────────
+function formatTime(s) {
+  s = Math.round(s);
+  if (s >= 3600) return `${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m`;
+  if (s >= 60) return `${Math.floor(s/60)}m ${s%60}s`;
+  return `${s}s`;
+}
+
+function getStrategyColor(strategy) {
+  if (!strategy || strategy === 'nan' || strategy === '') return '#22c55e';
+  if (STRATEGY_COLORS[strategy]) return STRATEGY_COLORS[strategy];
+  if (strategyColorMap[strategy]) return strategyColorMap[strategy];
+  const idx = Object.keys(strategyColorMap).length % STRATEGY_FALLBACK.length;
+  strategyColorMap[strategy] = STRATEGY_FALLBACK[idx];
+  return strategyColorMap[strategy];
+}
+
+function getBarColor(ms) {
+  if (colorMode === 'tier') return TIER_COLORS[ms.modal_tier] || '#6b7280';
+  return getStrategyColor(ms.modal_strategy);
+}
+
+function getUniqueMistakeSessions(ms) {
+  const sessions = new Set();
+  (ms.mistake_locations || []).forEach(ml => {
+    (ml.session_indices || []).forEach(si => sessions.add(si));
+  });
+  return sessions.size;
+}
+
+function getCellClasses(col, row) {
+  const cls = [];
+  if ((col + 1) % 3 === 0 && col !== 8) cls.push('br-thick');
+  if ((row + 1) % 3 === 0 && row !== 8) cls.push('bb-thick');
+  return cls.join(' ');
+}
+
+// ── Data loading ─────────────────────────────────────────────────────
+async function loadData() {
+  try { puzzle = await (await fetch('formatted_data/puzzle.json')).json(); }
+  catch(e) { document.querySelector('.page').innerHTML = '<div style="color:#888;padding:3rem;text-align:center">Error loading formatted_data/puzzle.json. Run export_spike_data.py first.</div>'; return; }
+  for (const qn of ['q1','q2','q3','q4']) {
+    try { quartileData[qn] = await (await fetch(`formatted_data/${qn}_data.json`)).json(); }
+    catch(e) { console.error(`Failed: ${qn}`, e); }
+  }
+  for (const qn of ['q1','q2','q3','q4']) {
+    if (!quartileData[qn]) continue;
+    quartileData[qn].move_summaries.forEach(ms => getStrategyColor(ms.modal_strategy));
+  }
+  buildTabs();
+  selectQuartile('q1');
+  wire();
+}
+
+// ── Tabs ─────────────────────────────────────────────────────────────
+function buildTabs() {
+  const el = document.getElementById('tabs');
+  ['q1','q2','q3','q4'].forEach(qn => {
+    const d = quartileData[qn]; if (!d) return;
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (qn === currentQ ? ' active' : '');
+    tab.textContent = d.label; tab.dataset.q = qn;
+    tab.onclick = () => selectQuartile(qn);
+    el.appendChild(tab);
+  });
+}
+
+function selectQuartile(qn) {
+  currentQ = qn; selectedMoveIdx = null; filteredSessionIndices = null;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.q === qn));
+  updateGraphSessionSelect();
+  renderStats(); renderChart(); renderLegend(); renderMoveMap(); updateSessionSelect(); renderInspector();
+}
+
+function updateGraphSessionSelect() {
+  const sel = document.getElementById('graphSessionSelect');
+  sel.innerHTML = '<option value="">All Sessions (Quartile Average)</option>';
+  const d = quartileData[currentQ];
+  if (!d) return;
+  d.sessions.forEach((sess, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = `${sess.name.substring(0, 15)}... (${formatTime(sess.total_time)})`;
+    sel.appendChild(opt);
+  });
+}
+
+// ── Stats ────────────────────────────────────────────────────────────
+function renderStats() {
+  const d = quartileData[currentQ];
+  const totalM = d.move_summaries.reduce((s, ms) => s + ms.total_mistakes, 0);
+  document.getElementById('statsBar').innerHTML = `
+    <div><span class="stat-val">${d.session_count}</span> sessions</div>
+    <div>Avg total: <span class="stat-val">${formatTime(d.avg_total_time)}</span></div>
+    <div>Range: <span class="stat-val">${formatTime(d.min_total_time)} – ${formatTime(d.max_total_time)}</span></div>
+    <div>Total mistakes: <span class="stat-val" style="color:var(--mistake-color)">${totalM}</span></div>
+  `;
+}
+
+// ── Chart ────────────────────────────────────────────────────────────
+function computeSpikes(summaries) {
+  const times = summaries.map(ms => ms.avg_time);
+  const sorted = [...times].sort((a,b) => a-b);
+  return sorted[Math.floor(sorted.length/2)] * thresholdMultiplier;
+}
+
+function renderChart() {
+  const d = quartileData[currentQ];
+  const summaries = d.move_summaries;
+  const thresh = computeSpikes(summaries);
+
+  const graphSessIdx = document.getElementById('graphSessionSelect').value;
+  const isSingleSession = graphSessIdx !== "";
+  let chartData = [];
+  
+  if (isSingleSession) {
+    const sess = d.sessions[parseInt(graphSessIdx)];
+    chartData = summaries.map((ms, idx) => {
+      const move = sess.moves[idx];
+      if (!move) return null;
+      const mistakes = move.events ? move.events.mistakes : 0;
+      return {
+        move_idx: idx,
+        avg_time: move.time_taken,
+        modal_strategy: move.strategies,
+        modal_tier: move.tier,
+        total_mistakes: mistakes,
+        unique_mistake_sessions: mistakes > 0 ? 1 : 0
+      };
+    });
+  } else {
+    chartData = summaries.map((ms, idx) => ({
+      move_idx: idx,
+      avg_time: ms.avg_time,
+      modal_strategy: ms.modal_strategy,
+      modal_tier: ms.modal_tier,
+      total_mistakes: ms.total_mistakes,
+      unique_mistake_sessions: getUniqueMistakeSessions(ms)
+    }));
+  }
+
+  const baseMaxTime = Math.max(...summaries.map(ms => ms.avg_time), 1);
+  const maxTime = isSingleSession 
+      ? Math.max(baseMaxTime, ...chartData.filter(m=>m).map(m => m.avg_time))
+      : baseMaxTime;
+  
+  const chartHeight = 196;
+
+  // Y-axis
+  const yAxis = document.getElementById('yAxis');
+  const gridlines = document.getElementById('gridlines');
+  yAxis.innerHTML = ''; gridlines.innerHTML = '';
+  const niceStep = maxTime <= 10 ? 2 : maxTime <= 30 ? 5 : maxTime <= 60 ? 10 : maxTime <= 200 ? 25 : 50;
+  for (let v = 0; v <= maxTime + niceStep; v += niceStep) {
+    if (v > maxTime * 1.1) break;
+    const top = chartHeight - (v / maxTime) * chartHeight;
+    const tick = document.createElement('div');
+    tick.className = 'y-tick'; tick.style.top = `${top}px`;
+    tick.textContent = v + 's';
+    yAxis.appendChild(tick);
+    if (v > 0) {
+      const line = document.createElement('div');
+      line.className = 'gridline';
+      line.style.bottom = `${(v / maxTime) * chartHeight}px`;
+      gridlines.appendChild(line);
+    }
+  }
+
+  const chartScroll = document.getElementById('chartScroll');
+  chartScroll.innerHTML = '';
+  let spikeCount = 0;
+
+  chartData.forEach((ms, i) => {
+    if (!ms) return; // For single session lacking a move
+    const idx = ms.move_idx;
+    const isSpike = ms.avg_time > thresh;
+    if (isSpike) spikeCount++;
+    if (spikeOnly && !isSpike) return;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'bar-wrapper' + (isSpike ? ' spike' : '') + (idx === selectedMoveIdx ? ' selected' : '');
+    wrapper.onclick = () => {
+      selectedMoveIdx = idx; filteredSessionIndices = null;
+      renderChart(); renderMoveMap(); updateSessionSelect();
+      // Auto-select session in inspector when viewing individual player graph
+      const gIdx = document.getElementById('graphSessionSelect').value;
+      if (gIdx !== "") { document.getElementById('sessionSelect').value = gIdx; }
+      renderInspector();
+    };
+
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.height = Math.max(4, (ms.avg_time / maxTime) * chartHeight) + 'px';
+    bar.style.background = getBarColor(ms);
+
+    if (showMistakes && ms.total_mistakes > 0) {
+      const dot = document.createElement('div');
+      dot.className = 'mistake-dot'; bar.appendChild(dot);
+      const badge = document.createElement('div');
+      badge.className = 'mistake-badge';
+      badge.textContent = `👤${ms.unique_mistake_sessions} ✗${ms.total_mistakes}`;
+      bar.appendChild(badge);
+    }
+
+    const timeLabel = document.createElement('div');
+    timeLabel.className = 'bar-time'; timeLabel.textContent = ms.avg_time.toFixed(1) + 's';
+
+    const label = document.createElement('div');
+    label.className = 'bar-label'; label.textContent = idx + 1;
+
+    wrapper.appendChild(timeLabel); wrapper.appendChild(bar); wrapper.appendChild(label);
+    chartScroll.appendChild(wrapper);
+  });
+
+  document.getElementById('spikeCount').textContent = isSingleSession 
+    ? `Graph specific to session (vs ${thresh.toFixed(1)}s quartile spike limit)`
+    : `${spikeCount} spike${spikeCount !== 1 ? 's' : ''} detected`;
+}
+
+// ── Legend ────────────────────────────────────────────────────────────
+function renderLegend() {
+  const el = document.getElementById('legend');
+  el.innerHTML = '';
+  if (colorMode === 'tier') {
+    Object.entries(TIER_LABELS).forEach(([t, l]) => addLI(el, TIER_COLORS[t], l));
+  } else {
+    const strats = new Set();
+    quartileData[currentQ].move_summaries.forEach(ms => { if (ms.modal_strategy) strats.add(ms.modal_strategy); });
+    [...strats].sort().forEach(s => addLI(el, getStrategyColor(s), s || '(none)'));
+  }
+  addLI(el, 'transparent', 'Spike', 'var(--spike)');
+  addLI(el, 'var(--mistake-color)', 'Mistake');
+}
+function addLI(parent, bg, label, border) {
+  const item = document.createElement('div'); item.className = 'legend-item';
+  const dot = document.createElement('span'); dot.className = 'legend-dot';
+  dot.style.background = bg;
+  if (border) dot.style.border = `2px solid ${border}`;
+  item.appendChild(dot); item.appendChild(document.createTextNode(label));
+  parent.appendChild(item);
+}
+
+// ── Move Map ─────────────────────────────────────────────────────────
+function setMapMode(mode) {
+  mapMode = mode;
+  document.querySelectorAll('[data-map]').forEach(b => b.classList.toggle('active', b.dataset.map === mode));
+  renderMoveMap();
+}
+
+function renderMoveMap() {
+  const grid = document.getElementById('moveMap');
+  grid.innerHTML = '';
+  const mapLabel = document.getElementById('mapMoveLabel');
+  const hint = document.getElementById('mapHint');
+
+  if (selectedMoveIdx === null) {
+    mapLabel.textContent = 'Click a bar above'; hint.style.display = 'none';
+    buildEmptyGrid(grid); return;
+  }
+
+  const d = quartileData[currentQ];
+  const ms = d.move_summaries[selectedMoveIdx];
+  const graphSessIdx = document.getElementById('graphSessionSelect').value;
+  const isSingleGraph = graphSessIdx !== "";
+  const singleMove = isSingleGraph ? d.sessions[parseInt(graphSessIdx)].moves[selectedMoveIdx] : null;
+
+  if (mapMode === 'mistakes') {
+    hint.style.display = 'none';
+    if (isSingleGraph) {
+      const mCount = singleMove && singleMove.events ? singleMove.events.mistakes : 0;
+      mapLabel.innerHTML = `Move #${selectedMoveIdx+1} — <span style="color:var(--mistake-color)">${mCount} mistake(s) for this session</span>`;
+      renderMistakeMapSingle(grid, singleMove);
+    } else {
+      mapLabel.innerHTML = `Move #${selectedMoveIdx+1} — <span style="color:var(--mistake-color)">${ms.total_mistakes} total mistakes</span>`;
+      renderMistakeMap(grid, ms);
+    }
+  } else {
+    hint.style.display = isSingleGraph ? 'none' : 'block';
+    if (isSingleGraph) {
+      if (singleMove) {
+        mapLabel.textContent = `Move #${selectedMoveIdx+1} — Session filled (${singleMove.col},${singleMove.row}) in ${singleMove.time_taken}s`;
+      } else {
+        mapLabel.textContent = `Move #${selectedMoveIdx+1} — No move data`;
+      }
+      renderFillMapSingle(grid, singleMove);
+    } else {
+      const uniqueCells = ms.cell_breakdown.length;
+      mapLabel.textContent = `Move #${selectedMoveIdx+1} — ${d.session_count} sessions across ${uniqueCells} different cells`;
+      renderFillMap(grid, ms);
+    }
+  }
+}
+
+function renderFillMap(grid, ms) {
+  // Build lookup
+  const cellMap = {};
+  ms.cell_breakdown.forEach(cb => { cellMap[`${cb.col},${cb.row}`] = cb; });
+  const maxCount = Math.max(...ms.cell_breakdown.map(cb => cb.count), 1);
+  const maxAvgTime = Math.max(...ms.cell_breakdown.map(cb => cb.avg_time), 1);
+
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'sudoku-cell ' + getCellClasses(c, r);
+
+      if (puzzle.pre_reveal[c][r]) {
+        cell.classList.add('given');
+        cell.textContent = puzzle.solution[c][r];
+      } else {
+        const key = `${c},${r}`;
+        const cb = cellMap[key];
+        if (cb) {
+          // Color by average time for that subset
+          const bg = timeColor(cb.avg_time, maxAvgTime);
+          const alpha = 0.3 + (cb.count / maxCount) * 0.6;
+          cell.style.background = bg;
+          cell.style.opacity = Math.max(0.5, alpha);
+
+          const countSpan = document.createElement('span');
+          countSpan.className = 'heat-count';
+          countSpan.textContent = cb.count;
+          cell.appendChild(countSpan);
+
+          const timeSpan = document.createElement('span');
+          timeSpan.className = 'heat-time';
+          timeSpan.textContent = cb.avg_time.toFixed(1) + 's';
+          cell.appendChild(timeSpan);
+
+          // Make clickable — filters sessions
+          cell.classList.add('clickable');
+          cell.title = `${cb.count} session(s) filled here, avg ${cb.avg_time.toFixed(1)}s — click to filter`;
+          cell.onclick = () => filterSessionsByCell(cb.session_indices, c, r);
+        }
+        // Outline modal cell
+        if (c === ms.modal_col && r === ms.modal_row) {
+          cell.style.outline = '2px solid #fff';
+          cell.style.outlineOffset = '-2px';
+        }
+      }
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function renderMistakeMap(grid, ms) {
+  const locs = {};
+  (ms.mistake_locations || []).forEach(m => { locs[`${m.col},${m.row}`] = m; });
+  const maxCount = Math.max(...(ms.mistake_locations || []).map(m => m.count), 1);
+
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'sudoku-cell ' + getCellClasses(c, r);
+      if (puzzle.pre_reveal[c][r]) {
+        cell.classList.add('given'); cell.textContent = puzzle.solution[c][r];
+      } else {
+        const m = locs[`${c},${r}`];
+        if (m) {
+          const alpha = 0.2 + (m.count / maxCount) * 0.6;
+          cell.style.background = `rgba(255,107,129,${alpha})`;
+          cell.innerHTML = `<span class="heat-count" style="color:#fff">${m.count}</span>`;
+          if (m.attempts && m.attempts.length) {
+            const marker = document.createElement('span');
+            marker.className = 'mistake-marker'; marker.textContent = m.attempts.join(',');
+            cell.appendChild(marker);
+          }
+
+          if (m.session_indices && m.session_indices.length > 0) {
+            cell.classList.add('clickable');
+            cell.title = `${m.count} mistake(s) made here by ${m.session_indices.length} session(s) — click to filter`;
+            cell.onclick = () => filterSessionsByCell(m.session_indices, c, r, true);
+          }
+        }
+      }
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function renderFillMapSingle(grid, move) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'sudoku-cell ' + getCellClasses(c, r);
+      if (puzzle.pre_reveal[c][r]) {
+        cell.classList.add('given'); cell.textContent = puzzle.solution[c][r];
+      } else if (move && c === move.col && r === move.row) {
+        cell.style.background = timeColor(move.time_taken, move.time_taken);
+        cell.innerHTML = `<span class="heat-count">1</span><span class="heat-time">${move.time_taken.toFixed(1)}s</span>`;
+      }
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function renderMistakeMapSingle(grid, move) {
+  const mistakes = (move && move.events && move.events.mistake_details) ? move.events.mistake_details : [];
+  const locs = {};
+  mistakes.forEach(m => { 
+    if(!locs[`${m.col},${m.row}`]) locs[`${m.col},${m.row}`] = [];
+    locs[`${m.col},${m.row}`].push(m.value); 
+  });
+  
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'sudoku-cell ' + getCellClasses(c, r);
+      if (puzzle.pre_reveal[c][r]) {
+        cell.classList.add('given'); cell.textContent = puzzle.solution[c][r];
+      } else if (locs[`${c},${r}`]) {
+        cell.style.background = `rgba(255,107,129,0.8)`;
+        cell.innerHTML = `<span class="heat-count" style="color:#fff">${locs[`${c},${r}`].length}</span><span class="mistake-marker">${locs[`${c},${r}`].join(',')}</span>`;
+      }
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function buildEmptyGrid(grid) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'sudoku-cell ' + getCellClasses(c, r);
+      if (puzzle && puzzle.pre_reveal[c][r]) {
+        cell.classList.add('given'); cell.textContent = puzzle.solution[c][r];
+      }
+      grid.appendChild(cell);
+    }
+  }
+}
+
+// ── Cell → Session Filtering ─────────────────────────────────────────
+function filterSessionsByCell(sessionIndices, col, row, isMistake = false) {
+  filteredSessionIndices = sessionIndices;
+  updateSessionSelect();
+  // Show filter notice
+  const filter = document.getElementById('cellFilter');
+  filter.style.display = 'block';
+  const actionText = isMistake ? 'made mistake at' : 'filled';
+  filter.innerHTML = `<div class="filter-notice" onclick="clearFilter()">
+    Filtered: ${sessionIndices.length} session(s) that ${actionText} (${col},${row}) at move #${selectedMoveIdx+1} ✕
+  </div>`;
+  // Auto-select first session
+  const sel = document.getElementById('sessionSelect');
+  if (sel.options.length > 1) { sel.selectedIndex = 1; renderInspector(); }
+}
+
+function clearFilter() {
+  filteredSessionIndices = null;
+  document.getElementById('cellFilter').style.display = 'none';
+  updateSessionSelect();
+  renderInspector();
+}
+
+// ── Session Inspector ────────────────────────────────────────────────
+function updateSessionSelect() {
+  const sel = document.getElementById('sessionSelect');
+  sel.innerHTML = '<option value="">— Select a session —</option>';
+  const d = quartileData[currentQ];
+  const indices = filteredSessionIndices || d.sessions.map((_, i) => i);
+  indices.forEach(idx => {
+    const sess = d.sessions[idx];
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = `${sess.name.substring(0, 17)}  (${formatTime(sess.total_time)})`;
+    sel.appendChild(opt);
+  });
+}
+
+function renderInspector() {
+  const grid = document.getElementById('boardInspector');
+  grid.innerHTML = '';
+  const infoEl = document.getElementById('moveInfo');
+  const labelEl = document.getElementById('inspectorMoveLabel');
+
+  const sessIdx = parseInt(document.getElementById('sessionSelect').value);
+  const graphBtn = document.getElementById('viewGraphBtn');
+  
+  if (isNaN(sessIdx) || selectedMoveIdx === null) {
+    labelEl.textContent = selectedMoveIdx !== null ? 'Select a session' : '';
+    infoEl.style.display = 'none'; buildEmptyGrid(grid); updateNavButtons(); 
+    graphBtn.style.display = isNaN(sessIdx) ? 'none' : 'block';
+    return;
+  }
+  
+  graphBtn.style.display = 'block';
+
+  const d = quartileData[currentQ];
+  const sess = d.sessions[sessIdx];
+  const move = sess.moves[selectedMoveIdx];
+
+  if (!move) {
+    labelEl.textContent = `Move #${selectedMoveIdx+1} — not available`;
+    infoEl.style.display = 'none'; buildEmptyGrid(grid); updateNavButtons(); return;
+  }
+
+  labelEl.textContent = `Move #${selectedMoveIdx+1} — ${sess.name.substring(0, 17)}`;
+
+  const mistakeCells = new Set();
+  if (move.events && move.events.mistake_details) {
+    move.events.mistake_details.forEach(m => mistakeCells.add(`${m.col},${m.row}`));
+  }
+
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'sudoku-cell ' + getCellClasses(c, r);
+      if (puzzle.pre_reveal[c][r]) {
+        cell.classList.add('given'); cell.textContent = puzzle.solution[c][r];
+      } else {
+        const boardVal = move.board_before[c][r];
+        if (boardVal) { cell.textContent = boardVal; cell.style.color = '#8b8fa3'; }
+        if (c === move.col && r === move.row) {
+          cell.classList.add('highlight');
+          cell.textContent = move.value;
+          const col = getStrategyColor(move.strategies);
+          cell.style.color = col; cell.style.fontWeight = '800'; cell.style.fontSize = '1.2rem';
+          cell.style.background = col + '33';
+        }
+        if (showMistakes && mistakeCells.has(`${c},${r}`)) {
+          cell.style.boxShadow = 'inset 0 0 0 2px var(--mistake-color)';
+        }
+      }
+      grid.appendChild(cell);
+    }
+  }
+
+  infoEl.style.display = 'block';
+  const sc = getStrategyColor(move.strategies);
+  let eventsHtml = '';
+  if (move.events) {
+    const ev = move.events;
+    const pills = [];
+    if (ev.mistakes > 0) pills.push(`<span class="event-pill mistakes">✗ ${ev.mistakes} mistake${ev.mistakes>1?'s':''}</span>`);
+    if (ev.pencils > 0) pills.push(`<span class="event-pill pencils">✏ ${ev.pencils} pencil</span>`);
+    if (ev.blurs > 0) pills.push(`<span class="event-pill blurs">👁 ${ev.blurs} blur</span>`);
+    if (ev.deletes > 0) pills.push(`<span class="event-pill deletes">🗑 ${ev.deletes} delete</span>`);
+    if (ev.undos > 0) pills.push(`<span class="event-pill undos">↩ ${ev.undos} undo</span>`);
+    if (pills.length) eventsHtml = `<div class="event-pills">${pills.join('')}</div>`;
+    if (ev.mistake_details && ev.mistake_details.length) {
+      eventsHtml += '<div style="margin-top:0.5rem;font-size:0.75rem;color:var(--mistake-color)">';
+      ev.mistake_details.forEach(m => {
+        eventsHtml += `<div>✗ Tried "${m.value}" at (${m.col},${m.row}) — correct: ${m.correct_value}</div>`;
+      });
+      eventsHtml += '</div>';
+    }
+  }
+
+  infoEl.innerHTML = `
+    <div class="move-info-row"><span class="move-info-label">Cell</span><span class="move-info-val">(${move.col}, ${move.row})</span></div>
+    <div class="move-info-row"><span class="move-info-label">Value</span><span class="move-info-val">${move.value}</span></div>
+    <div class="move-info-row"><span class="move-info-label">Time</span><span class="move-info-val">${move.time_taken}s</span></div>
+    <div class="move-info-row"><span class="move-info-label">Strategy</span><span class="move-info-val" style="color:${sc}">${move.strategies || '—'}</span></div>
+    <div class="move-info-row"><span class="move-info-label">Tier</span><span class="tier-badge" style="background:${(TIER_COLORS[move.tier]||'#6b7280')+'33'};color:${TIER_COLORS[move.tier]||'#6b7280'}">Tier ${move.tier}</span></div>
+    ${eventsHtml}
+  `;
+  updateNavButtons();
+}
+
+function viewSessionGraph() {
+  const sessIdx = document.getElementById('sessionSelect').value;
+  if (sessIdx === "") return;
+  const sel = document.getElementById('graphSessionSelect');
+  if (sel) {
+    sel.value = sessIdx;
+    sel.dispatchEvent(new Event('change'));
+    document.querySelector('.chart-section').scrollIntoView({behavior: 'smooth'});
+  }
+}
+
+function updateNavButtons() {
+  const d = quartileData[currentQ];
+  document.getElementById('prevBtn').disabled = selectedMoveIdx === null || selectedMoveIdx <= 0;
+  document.getElementById('nextBtn').disabled = selectedMoveIdx === null || selectedMoveIdx >= d.move_summaries.length - 1;
+}
+
+// ── Wiring ───────────────────────────────────────────────────────────
+function wire() {
+  document.getElementById('sessionSelect').onchange = () => renderInspector();
+  document.getElementById('prevBtn').onclick = () => {
+    if (selectedMoveIdx > 0) { selectedMoveIdx--; filteredSessionIndices = null; document.getElementById('cellFilter').style.display = 'none'; renderChart(); renderMoveMap(); updateSessionSelect(); renderInspector(); }
+  };
+  document.getElementById('nextBtn').onclick = () => {
+    const d = quartileData[currentQ];
+    if (selectedMoveIdx < d.move_summaries.length - 1) { selectedMoveIdx++; filteredSessionIndices = null; document.getElementById('cellFilter').style.display = 'none'; renderChart(); renderMoveMap(); updateSessionSelect(); renderInspector(); }
+  };
+  document.getElementById('spikeOnly').onchange = (e) => { spikeOnly = e.target.checked; renderChart(); };
+  document.getElementById('graphSessionSelect').onchange = (e) => {
+    // If a specific session is chosen for the graph, also auto-select it in the inspector
+    const val = e.target.value;
+    if (val !== "") {
+      const sel = document.getElementById('sessionSelect');
+      if (sel) {
+        sel.value = val;
+        renderInspector();
+      }
+    }
+    renderChart();
+    renderMoveMap();
+  };
+  document.getElementById('showMistakes').onchange = (e) => { showMistakes = e.target.checked; renderChart(); renderMoveMap(); renderInspector(); };
+  document.getElementById('thresholdSlider').oninput = (e) => {
+    thresholdMultiplier = parseFloat(e.target.value);
+    document.getElementById('thresholdVal').textContent = thresholdMultiplier + '×';
+    renderChart();
+  };
+  document.querySelectorAll('.view-mode[data-mode]').forEach(btn => {
+    btn.onclick = () => {
+      colorMode = btn.dataset.mode;
+      document.querySelectorAll('.view-mode[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === colorMode));
+      renderChart(); renderLegend(); renderInspector();
+    };
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' && selectedMoveIdx > 0) { selectedMoveIdx--; filteredSessionIndices = null; document.getElementById('cellFilter').style.display = 'none'; renderChart(); renderMoveMap(); updateSessionSelect(); renderInspector(); }
+    else if (e.key === 'ArrowRight') {
+      const d = quartileData[currentQ];
+      if (selectedMoveIdx !== null && selectedMoveIdx < d.move_summaries.length - 1) { selectedMoveIdx++; filteredSessionIndices = null; document.getElementById('cellFilter').style.display = 'none'; renderChart(); renderMoveMap(); updateSessionSelect(); renderInspector(); }
+    }
+  });
+}
+
+loadData();
+</script>
+</body>
+</html>

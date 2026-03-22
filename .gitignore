@@ -1,0 +1,20 @@
+# Ignore all user data and generated output
+/data/solves/*
+!/data/solves/.gitkeep
+
+/data/puzzle/*
+!/data/puzzle/.gitkeep
+
+/data/annotated/*
+!/data/annotated/.gitkeep
+
+/formatted_data/*
+!/formatted_data/.gitkeep
+
+# Python caches
+__pycache__/
+*.pyc
+
+# OS generated files
+.DS_Store
+Thumbs.db
